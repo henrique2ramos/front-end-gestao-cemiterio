@@ -8,6 +8,18 @@ import styles from './AdminFinanceiro.module.css';
 
 const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const dataBR = (iso) => (iso ? iso.split('-').reverse().join('/') : '—');
+const ROTULO_STATUS = {
+    pendente: 'Pendente',
+    vencida: 'Vencida',
+    paga: 'Paga',
+    isenta: 'Isenta',
+    cancelada: 'Cancelada',
+};
+const situacaoDe = (cobranca, hoje) => {
+    const status = cobranca.status || 'pendente';
+    if (status === 'pendente' && cobranca.vencimento < hoje) return 'vencida';
+    return Object.prototype.hasOwnProperty.call(ROTULO_STATUS, status) ? status : 'pendente';
+};
 
 const mascararCpf = (valor) => {
     const d = valor.replace(/\D/g, '').slice(0, 11);
@@ -57,6 +69,7 @@ function FormCobranca({ inicial, hoje, onSalvar, onCancelar }) {
         tipoNome: inicial?.tipoNome || '',
         valor: inicial?.valor == null ? '' : String(inicial.valor),
         vencimento: inicial?.vencimento || somarDias(hoje, 30),
+        status: inicial?.status || 'pendente',
         obs: inicial?.obs || '',
     }));
     const [erro, setErro] = useState('');
@@ -81,6 +94,7 @@ function FormCobranca({ inicial, hoje, onSalvar, onCancelar }) {
             tipoNome: campos.tipoNome.trim(),
             valor,
             vencimento: campos.vencimento,
+            status: campos.status,
             obs: campos.obs.trim(),
         });
     };
@@ -118,6 +132,14 @@ function FormCobranca({ inicial, hoje, onSalvar, onCancelar }) {
                 </label>
                 <label>Vencimento *
                     <input type="date" value={campos.vencimento} onChange={alterar('vencimento')} />
+                </label>
+                <label>Status
+                    <select value={campos.status} onChange={alterar('status')}>
+                        <option value="pendente">Pendente</option>
+                        <option value="paga">Paga</option>
+                        <option value="isenta">Isenta</option>
+                        <option value="cancelada">Cancelada</option>
+                    </select>
                 </label>
                 <label className={styles.full}>Observações
                     <textarea rows="2" value={campos.obs} onChange={alterar('obs')} />
@@ -252,40 +274,49 @@ export default function AdminFinanceiro({ onLogout }) {
                                             <th>Descrição</th>
                                             <th>Vencimento</th>
                                             <th>Valor</th>
+                                            <th>Status</th>
                                             <th aria-label="Ações" />
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {filtradas.map((item) => (
-                                            <tr key={item.id}>
-                                                <td data-label="Nº" className={styles.numero}>{String(item.numero).padStart(4, '0')}</td>
-                                                <td data-label="Responsável">
-                                                    <strong>{item.titular}</strong>
-                                                    <small>{[item.localizacao, item.falecido].filter(Boolean).join(' · ') || '—'}</small>
-                                                </td>
-                                                <td data-label="Descrição">{item.tipoNome}</td>
-                                                <td data-label="Vencimento">{dataBR(item.vencimento)}</td>
-                                                <td data-label="Valor" className={styles.valor}>{moeda.format(item.valor)}</td>
-                                                <td data-label="Ações" className={styles.acoes}>
-                                                    <button
-                                                        type="button"
-                                                        className={styles.iconBtn}
-                                                        aria-label={`Editar cobrança ${item.numero}`}
-                                                        onClick={() => setModal({ tipo: 'form', id: item.id })}
-                                                    >
-                                                        <Edit size={17} />
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className={styles.iconBtn}
-                                                        aria-label={`Excluir cobrança ${item.numero}`}
-                                                        onClick={() => setModal({ tipo: 'excluir', id: item.id })}
-                                                    >
-                                                        <Trash2 size={17} />
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))}
+                                        {filtradas.map((item) => {
+                                            const situacao = situacaoDe(item, hoje);
+                                            return (
+                                                <tr key={item.id}>
+                                                    <td data-label="Nº" className={styles.numero}>{String(item.numero).padStart(4, '0')}</td>
+                                                    <td data-label="Responsável">
+                                                        <strong>{item.titular}</strong>
+                                                        <small>{[item.localizacao, item.falecido].filter(Boolean).join(' · ') || '—'}</small>
+                                                    </td>
+                                                    <td data-label="Descrição">{item.tipoNome}</td>
+                                                    <td data-label="Vencimento">{dataBR(item.vencimento)}</td>
+                                                    <td data-label="Valor" className={styles.valor}>{moeda.format(item.valor)}</td>
+                                                    <td data-label="Status">
+                                                        <span className={`${styles.selo} ${styles[`selo_${situacao}`]}`}>
+                                                            {ROTULO_STATUS[situacao]}
+                                                        </span>
+                                                    </td>
+                                                    <td data-label="Ações" className={styles.acoes}>
+                                                        <button
+                                                            type="button"
+                                                            className={styles.iconBtn}
+                                                            aria-label={`Editar cobrança ${item.numero}`}
+                                                            onClick={() => setModal({ tipo: 'form', id: item.id })}
+                                                        >
+                                                            <Edit size={17} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className={styles.iconBtn}
+                                                            aria-label={`Excluir cobrança ${item.numero}`}
+                                                            onClick={() => setModal({ tipo: 'excluir', id: item.id })}
+                                                        >
+                                                            <Trash2 size={17} />
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
                                     </tbody>
                                 </table>
                             </div>
