@@ -14,6 +14,7 @@ import AdminQuadrasLotes from "../src/pages/Adm/AdminQuadrasLotes";
 import AdminQrCodes from "../src/pages/Adm/AdminQrCodes";
 import LoginPage from "./pages/LoginPage";
 import HelpPage from './pages/HelpPage';
+import AdminFinanceiro from "./pages/Adm/AdminFinanceiro";
 
 function AdminRoute({ isAuthenticated, children }) {
   const location = useLocation();
@@ -104,6 +105,14 @@ function App() {
           element={(
             <AdminRoute isAuthenticated={isAuthenticated}>
               <AdminQrCodes onLogout={handleLogout} />
+            </AdminRoute>
+          )}
+        />
+         <Route
+          path="admin/financeiro"
+          element={(
+            <AdminRoute isAuthenticated={isAuthenticated}>
+              <AdminFinanceiro onLogout={handleLogout} />
             </AdminRoute>
           )}
         />

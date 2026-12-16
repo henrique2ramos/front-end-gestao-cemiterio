@@ -57,6 +57,22 @@ function Modal({ titulo, onClose, children, largura = 520 }) {
         return () => document.removeEventListener('keydown', aoTeclar);
     }, [onClose]);
 
+    useEffect(() => {
+        const bodyOverflow = document.body.style.overflow;
+        const bodyPaddingRight = document.body.style.paddingRight;
+        const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+
+        document.body.style.overflow = 'hidden';
+        if (scrollbarWidth > 0) {
+            document.body.style.paddingRight = `${scrollbarWidth}px`;
+        }
+
+        return () => {
+            document.body.style.overflow = bodyOverflow;
+            document.body.style.paddingRight = bodyPaddingRight;
+        };
+    }, []);
+
     return (
         <div className={styles.overlay} onMouseDown={onClose}>
             <div
@@ -89,6 +105,7 @@ function FormCobranca({ taxas, inicial, hoje, onSalvar, onCancelar }) {
         tipoId: inicial?.tipoId || primeira?.id || '',
         valor: String(inicial?.valor ?? primeira?.valor ?? ''),
         vencimento: inicial?.vencimento || somarDias(hoje, 30),
+        status: inicial?.status || 'pendente',
         obs: inicial?.obs || '',
     }));
     const [erro, setErro] = useState('');
@@ -117,6 +134,7 @@ function FormCobranca({ taxas, inicial, hoje, onSalvar, onCancelar }) {
             tipoNome: taxa?.nome || inicial?.tipoNome || '',
             valor,
             vencimento: campos.vencimento,
+            status: campos.status,
             obs: campos.obs.trim(),
         });
     };
@@ -151,6 +169,16 @@ function FormCobranca({ taxas, inicial, hoje, onSalvar, onCancelar }) {
                 <label>Vencimento *
                     <input type="date" value={campos.vencimento} onChange={alterar('vencimento')} />
                 </label>
+                {!inicial && (
+                    <label>Situação
+                        <select value={campos.status} onChange={alterar('status')}>
+                            <option value="pendente">Pendente</option>
+                            <option value="paga">Paga</option>
+                            <option value="isenta">Isenta</option>
+                            <option value="cancelada">Cancelada</option>
+                        </select>
+                    </label>
+                )}
                 <label className={styles.full}>Observações
                     <textarea rows="2" value={campos.obs} onChange={alterar('obs')} />
                 </label>
@@ -226,6 +254,70 @@ function FormIsencao({ cobranca, onConfirmar, onCancelar }) {
                 <button type="submit" className={styles.btnPrimary}>Registrar isenção</button>
             </footer>
         </form>
+    );
+}
+
+/* ---------- dados completos da cobrança ---------- */
+function DetalhesCobranca({ cobranca, situacao, onEditar, onReceber, onFechar }) {
+    const aberta = situacao === 'pendente' || situacao === 'vencida';
+    const linhas = [
+        ['Titular / responsável', cobranca.titular],
+        ['CPF', cobranca.cpf || '—'],
+        ['Quadra e lote', cobranca.localizacao || '—'],
+        ['Falecido(a)', cobranca.falecido || '—'],
+    ];
+    const cobrancaLinhas = [
+        ['Nº da cobrança', String(cobranca.numero).padStart(4, '0')],
+        ['Tipo de taxa', cobranca.tipoNome],
+        ['Valor', moeda.format(cobranca.valor)],
+        ['Emissão', dataBR(cobranca.emissao)],
+        ['Vencimento', dataBR(cobranca.vencimento)],
+        ['Situação', ROTULO[situacao]],
+    ];
+    const Bloco = ({ itens }) => (
+        <dl className={styles.dadosGrid}>
+            {itens.map(([rotulo, valor]) => (
+                <div key={rotulo}><dt>{rotulo}</dt><dd>{valor}</dd></div>
+            ))}
+        </dl>
+    );
+
+    return (
+        <>
+            <div className={styles.form}>
+                <h3 className={styles.sectionTitle}><span>1.</span> Titular e localização</h3>
+                <Bloco itens={linhas} />
+                <h3 className={styles.sectionTitle}><span>2.</span> Cobrança</h3>
+                <Bloco itens={cobrancaLinhas} />
+                {cobranca.pagamento && (
+                    <>
+                        <h3 className={styles.sectionTitle}><span>3.</span> Pagamento</h3>
+                        <Bloco itens={[
+                            ['Pago em', dataBR(cobranca.pagamento.data)],
+                            ['Forma de pagamento', cobranca.pagamento.forma],
+                            ['Nº do comprovante', cobranca.pagamento.comprovante || '—'],
+                        ]} />
+                    </>
+                )}
+                {situacao === 'isenta' && (
+                    <>
+                        <h3 className={styles.sectionTitle}><span>3.</span> Isenção</h3>
+                        <Bloco itens={[['Motivo', cobranca.motivoIsencao || '—']]} />
+                    </>
+                )}
+                {cobranca.obs && (
+                    <>
+                        <h3 className={styles.sectionTitle}><span>{cobranca.pagamento || situacao === 'isenta' ? '4.' : '3.'}</span> Observações</h3>
+                        <p className={styles.obsTexto}>{cobranca.obs}</p>
+                    </>
+                )}
+                <footer className={styles.modalFooter}>
+                    <button type="button" className={styles.btnGhost} onClick={onFechar}>Fechar</button>
+                    {aberta && <button type="button" className={styles.btnGhost} onClick={onEditar}><Edit size={17} /> Editar</button>}
+                    {aberta && <button type="button" className={styles.btnReceber} onClick={onReceber}><Check size={17} /> Registrar pagamento</button>}
+                </footer>
+            </div>
+        </>
     );
 }
 
@@ -429,7 +521,8 @@ export default function AdminFinanceiro({ onLogout }) {
     };
 
     const acoesDoMenu = (item) => {
-        const itens = [];
+        const itens = [
+        ];
         if (item.situacao === 'pendente' || item.situacao === 'vencida') {
             itens.push(
                 { rotulo: 'Gerar guia (demonstração)', icone: <FileText size={16} />, acao: () => setModal({ tipo: 'guia', id: item.id }) },
@@ -463,7 +556,7 @@ export default function AdminFinanceiro({ onLogout }) {
                             <button type="button" className={styles.btnGhost} onClick={exportarCsv} disabled={!filtradas.length}>
                                 <Download size={17} /> Exportar CSV
                             </button>
-                            <button type="button" className={styles.btnPrimary} onClick={() => setModal({ tipo: 'form' })}>
+                            <button type="button" className={`${styles.btnPrimary} ${styles.btnAdicionar}`} onClick={() => setModal({ tipo: 'form' })}>
                                 <Plus size={18} /> Nova cobrança
                             </button>
                         </div>
@@ -558,36 +651,26 @@ export default function AdminFinanceiro({ onLogout }) {
                                 </div>
                             ) : (
                                 <div className={styles.tabelaWrap}>
-                                    <table className={styles.tabela}>
+                                    <table className={`${styles.tabela} ${styles.tabelaLarga}`}>
                                         <thead>
                                             <tr>
-                                                <th>Nº</th><th>Titular</th><th>Taxa</th><th>Vencimento</th><th>Valor</th><th>Situação</th><th aria-label="Ações" />
+                                                <th className={styles.colNum}>Nº</th><th>Titular</th><th>Quadra e lote</th><th className={styles.colFalecido}>Falecido(a)</th><th>Taxa</th><th>Vencimento</th><th>Valor</th><th>Situação</th><th aria-label="Ações" />
                                             </tr>
                                         </thead>
                                         <tbody>
                                             {filtradas.map((item) => {
-                                                const aberta = item.situacao === 'pendente' || item.situacao === 'vencida';
                                                 return (
-                                                    <tr key={item.id}>
-                                                        <td data-label="Nº" className={styles.numero}>{String(item.numero).padStart(4, '0')}</td>
-                                                        <td data-label="Titular">
-                                                            <strong>{item.titular}</strong>
-                                                            <small>{[item.localizacao, item.falecido].filter(Boolean).join(' · ') || '—'}</small>
-                                                        </td>
-                                                        <td data-label="Taxa">{item.tipoNome}</td>
-                                                        <td data-label="Vencimento">
-                                                            {dataBR(item.vencimento)}
-                                                            {item.pagamento && <small>Pago em {dataBR(item.pagamento.data)} · {item.pagamento.forma}</small>}
-                                                            {item.situacao === 'isenta' && <small>{item.motivoIsencao}</small>}
-                                                        </td>
+                                                    <tr key={item.id} className={styles.linhaClicavel} tabIndex={0} aria-label={`Abrir detalhes da cobrança ${item.numero}`} aria-haspopup="dialog" onClick={() => { setMenuId(null); setModal({ tipo: "detalhes", id: item.id }); }} onKeyDown={(evento) => { if (evento.target !== evento.currentTarget) return; if (evento.key === "Enter" || evento.key === " ") { evento.preventDefault(); setMenuId(null); setModal({ tipo: "detalhes", id: item.id }); } }}>
+                                                        <td data-label="Nº" className={`${styles.numero} ${styles.colNum}`}>{String(item.numero).padStart(4, '0')}</td>
+                                                        <td data-label="Titular"><span className={`${styles.corta} ${styles.cortaNome}`} title={item.titular}><strong>{item.titular}</strong></span></td>
+                                                        <td data-label="Quadra e lote"><span className={styles.corta} title={item.localizacao}>{item.localizacao || '—'}</span></td>
+                                                        <td data-label="Falecido(a)" className={styles.colFalecido}><span className={`${styles.corta} ${styles.cortaNome}`} title={item.falecido}>{item.falecido || '—'}</span></td>
+                                                        <td data-label="Taxa"><span className={`${styles.corta} ${styles.cortaTaxa}`} title={item.tipoNome}>{item.tipoNome}</span></td>
+                                                        <td data-label="Vencimento" className={styles.semQuebra}>{dataBR(item.vencimento)}</td>
                                                         <td data-label="Valor" className={styles.valor}>{moeda.format(item.valor)}</td>
                                                         <td data-label="Situação"><span className={`${styles.selo} ${styles[`selo_${item.situacao}`]}`}>{ROTULO[item.situacao]}</span></td>
                                                         <td className={styles.acoes}>
-                                                            {aberta && (
-                                                                <button type="button" className={styles.btnReceber} onClick={() => setModal({ tipo: 'pagar', id: item.id })}>
-                                                                    <Check size={16} /> Receber
-                                                                </button>
-                                                            )}
+                                                        <div className={styles.acoesInner}>
                                                             <div className={styles.menuWrap}>
                                                                 <button
                                                                     type="button"
@@ -606,7 +689,7 @@ export default function AdminFinanceiro({ onLogout }) {
                                                                                 type="button"
                                                                                 role="menuitem"
                                                                                 className={acao.perigo ? styles.menuPerigo : ''}
-                                                                                onClick={() => { setMenuId(null); acao.acao(); }}
+                                                                                onClick={(evento) => { evento.stopPropagation(); setMenuId(null); acao.acao(); }}
                                                                             >
                                                                                 {acao.icone}{acao.rotulo}
                                                                             </button>
@@ -614,6 +697,7 @@ export default function AdminFinanceiro({ onLogout }) {
                                                                     </div>
                                                                 )}
                                                             </div>
+                                                        </div>
                                                         </td>
                                                     </tr>
                                                 );
@@ -671,6 +755,17 @@ export default function AdminFinanceiro({ onLogout }) {
             {modal?.tipo === 'form' && (
                 <Modal titulo={cobrancaDoModal ? 'Editar cobrança' : 'Nova cobrança'} onClose={() => setModal(null)} largura={600}>
                     <FormCobranca taxas={taxas} inicial={cobrancaDoModal} hoje={hoje} onSalvar={salvarCobranca} onCancelar={() => setModal(null)} />
+                </Modal>
+            )}
+            {modal?.tipo === 'detalhes' && cobrancaDoModal && (
+                <Modal titulo={`Cobrança ${String(cobrancaDoModal.numero).padStart(4, '0')}`} onClose={() => setModal(null)} largura={640}>
+                    <DetalhesCobranca
+                        cobranca={cobrancaDoModal}
+                        situacao={situacaoDe(cobrancaDoModal, hoje)}
+                        onEditar={() => setModal({ tipo: 'form', id: cobrancaDoModal.id })}
+                        onReceber={() => setModal({ tipo: 'pagar', id: cobrancaDoModal.id })}
+                        onFechar={() => setModal(null)}
+                    />
                 </Modal>
             )}
             {modal?.tipo === 'pagar' && cobrancaDoModal && (
